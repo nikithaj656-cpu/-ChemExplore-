@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ChemExplore: an interactive periodic table with searchable element properties and electronic configurations.">
+  <title>ChemExplore</title>
+  <style>
+    :root { --ink:#18324b; --blue:#174ea6; --line:#c8d8e8; --paper:#ffffff; --bg:#eef4ff; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:20px; font-family:Arial,Helvetica,sans-serif; color:var(--ink); background:var(--bg); }
+    header { text-align:center; }
+    h1 { color:var(--blue); font-size:clamp(27px,4vw,36px); margin:10px 0; }
+    h2 { color:#174ea6; margin:0 0 12px; }
+    p { line-height:1.5; }
+    .welcome { max-width:1100px; margin:0 auto 20px; text-align:center; }
+    .panel { max-width:1200px; margin:20px auto; padding:20px; background:var(--paper); border:1px solid #d7e4f2; border-radius:15px; box-shadow:0 4px 14px rgba(23,78,166,.07); }
+    .search-row { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+    input, select { width:min(600px,100%); padding:14px; border:1px solid #9aafc5; border-radius:10px; font-size:16px; background:white; color:var(--ink); }
+    button { padding:12px 20px; border:0; border-radius:8px; background:var(--blue); color:#fff; font-size:15px; cursor:pointer; }
+    button:hover { background:#103b80; }
+    button:focus-visible, input:focus-visible, .element:focus-visible { outline:3px solid #ffbf47; outline-offset:2px; }
+    .table-scroll { overflow-x:auto; padding:8px 2px 16px; }
+    #periodicTable { display:grid; grid-template-columns:repeat(18,minmax(48px,1fr)); grid-auto-rows:76px; gap:5px; width:100%; min-width:1000px; margin:14px auto; }
+    .element { min-width:0; border:1px solid rgba(24,50,75,.35); border-radius:7px; padding:5px 2px; text-align:center; cursor:pointer; color:#142b40; display:flex; flex-direction:column; justify-content:center; align-items:center; transition:transform .15s, box-shadow .15s; }
+    .element:hover { transform:translateY(-2px); box-shadow:0 3px 8px rgba(0,0,0,.15); }
+    .element .number { align-self:flex-start; margin-left:4px; font-size:10px; }
+    .element strong { font-size:19px; line-height:1.2; }
+    .element .name { font-size:10px; line-height:1.15; overflow-wrap:anywhere; }
+    .element .mass { font-size:9px; margin-top:2px; }
+    .element.selected { outline:3px solid #174ea6; outline-offset:1px; }
+    .element.dimmed { opacity:.22; }
+    .element.empty { visibility:hidden; pointer-events:none; }
+    .section-label { text-align:center; color:#536b82; font-size:13px; margin:8px 0 -8px; }
+    .legend { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:8px; margin-top:18px; }
+    .legend-item { display:flex; align-items:center; gap:9px; font-size:13px; text-align:left; }
+    .swatch { width:18px; height:18px; border:1px solid #71869a; border-radius:4px; flex:none; }
+    #elementInfo { display:none; margin:18px auto 0; padding:18px; max-width:800px; background:#f7fbff; border:2px solid #0288d1; border-radius:12px; text-align:left; }
+    #elementInfo h3 { color:#0277bd; margin:0 0 8px; }
+    #elementInfo .symbol-large { font-size:42px; font-weight:bold; color:#174ea6; margin:4px 0 12px; }
+    #elementInfo p { margin:7px 0; }
+    .message { min-height:22px; color:#a12626; font-size:14px; text-align:center; }
+    footer { max-width:1200px; margin:25px auto 0; padding:16px; border-radius:12px; background:#0277bd; color:white; text-align:center; }
+    footer p { margin:5px; font-size:14px; }
+    @media(max-width:600px) { body{padding:10px;} .panel{padding:13px;} #periodicTable{grid-auto-rows:68px;} }
+
+    .quiz-intro { color:#536b82; }
+    #quizBox { max-width:850px; margin:14px auto 0; padding:18px; background:#f7fbff; border:1px solid #c8d8e8; border-radius:12px; }
+    #quizProgress { font-weight:bold; color:#536b82; margin-bottom:12px; }
+    #quizQuestion { font-size:18px; font-weight:bold; margin:10px 0 16px; }
+    #quizOptions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .quiz-option { background:#e8f1ff; color:#18324b; border:1px solid #9aafc5; text-align:left; }
+    .quiz-option:hover { background:#d7e8ff; }
+    .quiz-option:disabled { opacity:1; cursor:default; }
+    .quiz-option.correct { background:#d8f3dc; border:2px solid #27834a; }
+    .quiz-option.wrong { background:#ffe0e0; border:2px solid #bd3d3d; }
+    #quizFeedback { min-height:26px; margin:14px 0; font-weight:bold; }
+    #quizNext { margin-top:8px; }
+    @media(max-width:600px) { #quizOptions { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚗️ ChemExplore</h1>
+    <p>Discover the World of Chemistry!</p>
+  </header>
+  <main>
+    <section class="panel welcome">
+      <h2>🧪 Welcome to ChemExplore!</h2>
+      <p>Explore the fascinating world of chemistry.</p>
+      <p>Search for elements and discover their properties, atomic numbers, electronic configurations and everyday uses.</p>
+    </section>
+    <section class="panel" aria-labelledby="explorer-heading">
+      <h2 id="explorer-heading">Periodic Table Explorer</h2>
+      <p>Search by element name, chemical symbol or atomic number.</p>
+      <div class="search-row">
+        <input id="elementSearch" type="search" placeholder="e.g. Oxygen, O or 8" aria-label="Search for an element">
+        <button id="searchButton" type="button">Search Element</button>
+        <select id="categoryFilter" aria-label="Filter elements by category">
+          <option value="">Show all categories</option>
+        </select>
+        <button id="clearButton" type="button">Clear</button>
+      </div>
+      <p id="searchMessage" class="message" role="status" aria-live="polite"></p>
+      <div id="elementInfo" aria-live="polite"></div>
+    </section>
+    <section class="panel" aria-labelledby="table-heading">
+      <h2 id="table-heading">🌈 Periodic Table – All 118 Elements</h2>
+      <p>Select any element to view its details. On smaller screens, swipe horizontally to see the complete table.</p>
+      <div class="table-scroll"><div id="periodicTable" aria-label="Interactive periodic table"></div></div>
+      <div class="legend" id="legend"><h3 style="grid-column:1/-1;margin:5px 0">Element Categories</h3></div>
+    </section>
+
+    <section class="panel" aria-labelledby="quiz-heading">
+      <h2 id="quiz-heading">📝 Chemistry Quiz</h2>
+      <p class="quiz-intro">Test what you know about elements and basic chemistry. Answer 10 questions and see your score at the end.</p>
+      <div id="quizBox">
+        <div id="quizProgress" aria-live="polite">Question 1 of 10</div>
+        <div id="quizQuestion">Loading quiz...</div>
+        <div id="quizOptions"></div>
+        <p id="quizFeedback" role="status" aria-live="polite"></p>
+        <button id="quizNext" type="button" disabled>Next Question</button>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <h3>🧪 ChemExplore</h3>
+    <p>Discover • Explore • Learn Chemistry</p>
+    <p>Made with ❤️ for Science Learning</p>
+  </footer>
+<script>
+'use strict';
+const elements = {"H":{"name":"Hydrogen","symbol":"H","number":1,"mass":"1.008","uses":"Used in fuel cells and rocket fuel.","configuration":"1s¹","category":"Non-metal"},"O":{"name":"Oxygen","symbol":"O","number":8,"mass":"15.999","uses":"Essential for breathing and medical oxygen.","configuration":"1s² 2s² 2p⁴","category":"Non-metal"},"C":{"name":"Carbon","symbol":"C","number":6,"mass":"12.011","uses":"Found in pencils, fuels and living organisms.","configuration":"1s² 2s² 2p²","category":"Non-metal"},"Na":{"name":"Sodium","symbol":"Na","number":11,"mass":"22.990","uses":"Used in street lamps and chemical industries.","configuration":"1s² 2s² 2p⁶ 3s¹","category":"Alkali metal"},"Cu":{"name":"Copper","symbol":"Cu","number":29,"mass":"63.546","uses":"Used in electrical wires and electronics.","configuration":"[Ar] 3d¹⁰ 4s¹","category":"Transition metal"},"He":{"name":"Helium","symbol":"He","number":2,"mass":"4.0026","uses":"Used in balloons and cooling systems","configuration":"1s²","category":"Noble gas"},"Li":{"name":"Lithium","symbol":"Li","number":3,"mass":"6.94","uses":"Used in rechargeable batteries","configuration":"1s² 2s¹","category":"Alkali metal"},"Be":{"name":"Beryllium","symbol":"Be","number":4,"mass":"9.0122","uses":"Used in specialized aerospace materials","configuration":"1s² 2s²","category":"Alkaline earth metal"},"B":{"name":"Boron","symbol":"B","number":5,"mass":"10.81","uses":"Used in glass and detergents","configuration":"1s² 2s² 2p¹","category":"Metalloid"},"N":{"name":"Nitrogen","symbol":"N","number":7,"mass":"14.007","uses":"Used in fertilizers and food packaging.","configuration":"1s² 2s² 2p³","category":"Non-metal"},"F":{"name":"Fluorine","symbol":"F","number":9,"mass":"18.998","uses":"Used in toothpaste and non-stick coatings","configuration":"1s² 2s² 2p⁵","category":"Halogen"},"Ne":{"name":"Neon","symbol":"Ne","number":10,"mass":"20.180","uses":"Used in advertising signs and decorative lights","configuration":"1s² 2s² 2p⁶","category":"Noble gas"},"Mg":{"name":"Magnesium","symbol":"Mg","number":12,"mass":"24.305","uses":"Used in lightweight alloys","configuration":"1s² 2s² 2p⁶ 3s²","category":"Alkaline earth metal"},"Al":{"name":"Aluminium","symbol":"Al","number":13,"mass":"26.982","uses":"Used in aircraft and cans","configuration":"1s² 2s² 2p⁶ 3s² 3p¹","category":"Post-transition metal"},"Si":{"name":"Silicon","symbol":"Si","number":14,"mass":"28.085","uses":"Used in computer chips","configuration":"1s² 2s² 2p⁶ 3s² 3p²","category":"Metalloid"},"P":{"name":"Phosphorus","symbol":"P","number":15,"mass":"30.974","uses":"Used in fertilizers","configuration":"1s² 2s² 2p⁶ 3s² 3p³","category":"Non-metal"},"S":{"name":"Sulfur","symbol":"S","number":16,"mass":"32.06","uses":"Used in fertilizers and chemicals","configuration":"1s² 2s² 2p⁶ 3s² 3p⁴","category":"Non-metal"},"Cl":{"name":"Chlorine","symbol":"Cl","number":17,"mass":"35.45","uses":"Used in water disinfection","configuration":"1s² 2s² 2p⁶ 3s² 3p⁵","category":"Halogen"},"Ar":{"name":"Argon","symbol":"Ar","number":18,"mass":"39.948","uses":"Used in electric bulbs","configuration":"1s² 2s² 2p⁶ 3s² 3p⁶","category":"Noble gas"},"K":{"name":"Potassium","symbol":"K","number":19,"mass":"39.098","uses":"Used in fertilizers","configuration":"1s² 2s² 2p⁶ 3s² 3p⁶ 4s¹","category":"Alkali metal"},"Ca":{"name":"Calcium","symbol":"Ca","number":20,"mass":"40.078","uses":"Important for bones and teeth","configuration":"1s² 2s² 2p⁶ 3s² 3p⁶ 4s²","category":"Alkaline earth metal"},"Sc":{"name":"Scandium","symbol":"Sc","number":21,"mass":"44.956","uses":"Used in special metal alloys","configuration":"[Ar] 3d¹ 4s²","category":"Transition metal"},"Ti":{"name":"Titanium","symbol":"Ti","number":22,"mass":"47.867","uses":"Used in aircraft and medical implants","configuration":"[Ar] 3d² 4s²","category":"Transition metal"},"V":{"name":"Vanadium","symbol":"V","number":23,"mass":"50.942","uses":"Used in strong steel alloys","configuration":"[Ar] 3d³ 4s²","category":"Transition metal"},"Cr":{"name":"Chromium","symbol":"Cr","number":24,"mass":"51.996","uses":"Used in stainless steel","configuration":"[Ar] 3d⁵ 4s¹","category":"Transition metal"},"Mn":{"name":"Manganese","symbol":"Mn","number":25,"mass":"54.938","uses":"Used in steel production","configuration":"[Ar] 3d⁵ 4s²","category":"Transition metal"},"Fe":{"name":"Iron","symbol":"Fe","number":26,"mass":"55.845","uses":"Used in construction and tools","configuration":"[Ar] 3d⁶ 4s²","category":"Transition metal"},"Co":{"name":"Cobalt","symbol":"Co","number":27,"mass":"58.933","uses":"Used in rechargeable batteries","configuration":"[Ar] 3d⁷ 4s²","category":"Transition metal"},"Ni":{"name":"Nickel","symbol":"Ni","number":28,"mass":"58.693","uses":"Used in stainless steel","configuration":"[Ar] 3d⁸ 4s²","category":"Transition metal"},"Zn":{"name":"Zinc","symbol":"Zn","number":30,"mass":"65.38","uses":"Used to protect iron from rusting","configuration":"[Ar] 3d¹⁰ 4s²","category":"Transition metal"},"Ga":{"name":"Gallium","symbol":"Ga","number":31,"mass":"69.723","uses":"Used in LED lights","configuration":"[Ar] 3d¹⁰ 4s² 4p¹","category":"Post-transition metal"},"Ge":{"name":"Germanium","symbol":"Ge","number":32,"mass":"72.630","uses":"Used in semiconductors","configuration":"[Ar] 3d¹⁰ 4s² 4p²","category":"Metalloid"},"As":{"name":"Arsenic","symbol":"As","number":33,"mass":"74.922","uses":"Used in some electronic materials","configuration":"[Ar] 3d¹⁰ 4s² 4p³","category":"Metalloid"},"Se":{"name":"Selenium","symbol":"Se","number":34,"mass":"78.971","uses":"Used in solar cells","configuration":"[Ar] 3d¹⁰ 4s² 4p⁴","category":"Non-metal"},"Br":{"name":"Bromine","symbol":"Br","number":35,"mass":"79.904","uses":"Used in flame-retardant materials","configuration":"[Ar] 3d¹⁰ 4s² 4p⁵","category":"Halogen"},"Kr":{"name":"Krypton","symbol":"Kr","number":36,"mass":"83.798","uses":"Used in special lighting","configuration":"[Ar] 3d¹⁰ 4s² 4p⁶","category":"Noble gas"},"Rb":{"name":"Rubidium","symbol":"Rb","number":37,"mass":"85.468","uses":"Used in scientific research","configuration":"[Kr] 5s¹","category":"Alkali metal"},"Sr":{"name":"Strontium","symbol":"Sr","number":38,"mass":"87.62","uses":"Used in red signal flares","configuration":"[Kr] 5s²","category":"Alkaline earth metal"},"Y":{"name":"Yttrium","symbol":"Y","number":39,"mass":"88.906","uses":"Used in LED and display technology","configuration":"[Kr] 4d¹ 5s²","category":"Transition metal"},"Zr":{"name":"Zirconium","symbol":"Zr","number":40,"mass":"91.224","uses":"Used in nuclear reactors","configuration":"[Kr] 4d² 5s²","category":"Transition metal"},"Nb":{"name":"Niobium","symbol":"Nb","number":41,"mass":"92.906","uses":"Used in strong steel alloys","configuration":"[Kr] 4d⁴ 5s¹","category":"Transition metal"},"Mo":{"name":"Molybdenum","symbol":"Mo","number":42,"mass":"95.95","uses":"Used in steel production","configuration":"[Kr] 4d⁵ 5s¹","category":"Transition metal"},"Tc":{"name":"Technetium","symbol":"Tc","number":43,"mass":"98","uses":"Used in medical imaging","configuration":"[Kr] 4d⁵ 5s²","category":"Transition metal"},"Ru":{"name":"Ruthenium","symbol":"Ru","number":44,"mass":"101.07","uses":"Used in electrical contacts","configuration":"[Kr] 4d⁷ 5s¹","category":"Transition metal"},"Rh":{"name":"Rhodium","symbol":"Rh","number":45,"mass":"102.91","uses":"Used in vehicle catalytic converters","configuration":"[Kr] 4d⁸ 5s¹","category":"Transition metal"},"Pd":{"name":"Palladium","symbol":"Pd","number":46,"mass":"106.42","uses":"Used in catalytic converters","configuration":"[Kr] 4d¹⁰","category":"Transition metal"},"Ag":{"name":"Silver","symbol":"Ag","number":47,"mass":"107.87","uses":"Used in jewellery and electronics","configuration":"[Kr] 4d¹⁰ 5s¹","category":"Transition metal"},"Cd":{"name":"Cadmium","symbol":"Cd","number":48,"mass":"112.41","uses":"Used in some rechargeable batteries","configuration":"[Kr] 4d¹⁰ 5s²","category":"Transition metal"},"In":{"name":"Indium","symbol":"In","number":49,"mass":"114.82","uses":"Used in touchscreens","configuration":"[Kr] 4d¹⁰ 5s² 5p¹","category":"Post-transition metal"},"Sn":{"name":"Tin","symbol":"Sn","number":50,"mass":"118.71","uses":"Used in soldering and metal coatings","configuration":"[Kr] 4d¹⁰ 5s² 5p²","category":"Post-transition metal"},"Sb":{"name":"Antimony","symbol":"Sb","number":51,"mass":"121.76","uses":"Used in flame-retardant materials","configuration":"[Kr] 4d¹⁰ 5s² 5p³","category":"Metalloid"},"Te":{"name":"Tellurium","symbol":"Te","number":52,"mass":"127.60","uses":"Used in solar panels","configuration":"[Kr] 4d¹⁰ 5s² 5p⁴","category":"Metalloid"},"I":{"name":"Iodine","symbol":"I","number":53,"mass":"126.90","uses":"Used in antiseptics","configuration":"[Kr] 4d¹⁰ 5s² 5p⁵","category":"Halogen"},"Xe":{"name":"Xenon","symbol":"Xe","number":54,"mass":"131.29","uses":"Used in special lamps","configuration":"[Kr] 4d¹⁰ 5s² 5p⁶","category":"Noble gas"},"Cs":{"name":"Caesium","symbol":"Cs","number":55,"mass":"132.91","uses":"Used in atomic clocks","configuration":"[Xe] 6s¹","category":"Alkali metal"},"Ba":{"name":"Barium","symbol":"Ba","number":56,"mass":"137.33","uses":"Used in medical X-ray imaging","configuration":"[Xe] 6s²","category":"Alkaline earth metal"},"La":{"name":"Lanthanum","symbol":"La","number":57,"mass":"138.91","uses":"Used in camera lenses","configuration":"[Xe] 5d¹ 6s²","category":"Lanthanide"},"Ce":{"name":"Cerium","symbol":"Ce","number":58,"mass":"140.12","uses":"Used in glass polishing","configuration":"[Xe] 4f¹ 5d¹ 6s²","category":"Lanthanide"},"Pr":{"name":"Praseodymium","symbol":"Pr","number":59,"mass":"140.91","uses":"Used in special magnets","configuration":"[Xe] 4f³ 6s²","category":"Lanthanide"},"Nd":{"name":"Neodymium","symbol":"Nd","number":60,"mass":"144.24","uses":"Used in powerful permanent magnets","configuration":"[Xe] 4f⁴ 6s²","category":"Lanthanide"},"Pm":{"name":"Promethium","symbol":"Pm","number":61,"mass":"145","uses":"Used in scientific research","configuration":"[Xe] 4f⁵ 6s²","category":"Lanthanide"},"Sm":{"name":"Samarium","symbol":"Sm","number":62,"mass":"150.36","uses":"Used in special magnets","configuration":"[Xe] 4f⁶ 6s²","category":"Lanthanide"},"Eu":{"name":"Europium","symbol":"Eu","number":63,"mass":"151.96","uses":"Used in display screens","configuration":"[Xe] 4f⁷ 6s²","category":"Lanthanide"},"Gd":{"name":"Gadolinium","symbol":"Gd","number":64,"mass":"157.25","uses":"Used in MRI contrast agents","configuration":"[Xe] 4f⁷ 5d¹ 6s²","category":"Lanthanide"},"Tb":{"name":"Terbium","symbol":"Tb","number":65,"mass":"158.93","uses":"Used in green display phosphors","configuration":"[Xe] 4f⁹ 6s²","category":"Lanthanide"},"Dy":{"name":"Dysprosium","symbol":"Dy","number":66,"mass":"162.50","uses":"Used in high-performance magnets","configuration":"[Xe] 4f¹⁰ 6s²","category":"Lanthanide"},"Ho":{"name":"Holmium","symbol":"Ho","number":67,"mass":"164.93","uses":"Used in medical lasers","configuration":"[Xe] 4f¹¹ 6s²","category":"Lanthanide"},"Er":{"name":"Erbium","symbol":"Er","number":68,"mass":"167.26","uses":"Used in optical fibre technology","configuration":"[Xe] 4f¹² 6s²","category":"Lanthanide"},"Tm":{"name":"Thulium","symbol":"Tm","number":69,"mass":"168.93","uses":"Used in medical lasers","configuration":"[Xe] 4f¹³ 6s²","category":"Lanthanide"},"Yb":{"name":"Ytterbium","symbol":"Yb","number":70,"mass":"173.05","uses":"Used in scientific research","configuration":"[Xe] 4f¹⁴ 6s²","category":"Lanthanide"},"Lu":{"name":"Lutetium","symbol":"Lu","number":71,"mass":"174.97","uses":"Used in medical imaging","configuration":"[Xe] 4f¹⁴ 5d¹ 6s²","category":"Lanthanide"},"Hf":{"name":"Hafnium","symbol":"Hf","number":72,"mass":"178.49","uses":"Used in nuclear reactor control rods","configuration":"[Xe] 4f¹⁴ 5d² 6s²","category":"Transition metal"},"Ta":{"name":"Tantalum","symbol":"Ta","number":73,"mass":"180.95","uses":"Used in electronic capacitors","configuration":"[Xe] 4f¹⁴ 5d³ 6s²","category":"Transition metal"},"W":{"name":"Tungsten","symbol":"W","number":74,"mass":"183.84","uses":"Used in electrical components","configuration":"[Xe] 4f¹⁴ 5d⁴ 6s²","category":"Transition metal"},"Re":{"name":"Rhenium","symbol":"Re","number":75,"mass":"186.21","uses":"Used in jet engine alloys","configuration":"[Xe] 4f¹⁴ 5d⁵ 6s²","category":"Transition metal"},"Os":{"name":"Osmium","symbol":"Os","number":76,"mass":"190.23","uses":"Used in special alloys","configuration":"[Xe] 4f¹⁴ 5d⁶ 6s²","category":"Transition metal"},"Ir":{"name":"Iridium","symbol":"Ir","number":77,"mass":"192.22","uses":"Used in spark plugs","configuration":"[Xe] 4f¹⁴ 5d⁷ 6s²","category":"Transition metal"},"Pt":{"name":"Platinum","symbol":"Pt","number":78,"mass":"195.08","uses":"Used in jewellery and catalytic converters","configuration":"[Xe] 4f¹⁴ 5d⁹ 6s¹","category":"Transition metal"},"Au":{"name":"Gold","symbol":"Au","number":79,"mass":"196.97","uses":"Used in jewellery and electronics","configuration":"[Xe] 4f¹⁴ 5d¹⁰ 6s¹","category":"Transition metal"},"Hg":{"name":"Mercury","symbol":"Hg","number":80,"mass":"200.59","uses":"Used in some scientific instruments","configuration":"[Xe] 4f¹⁴ 5d¹⁰ 6s²","category":"Transition metal"},"Tl":{"name":"Thallium","symbol":"Tl","number":81,"mass":"204.38","uses":"Used in specialized electronic devices","configuration":"[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p¹","category":"Post-transition metal"},"Pb":{"name":"Lead","symbol":"Pb","number":82,"mass":"207.2","uses":"Used in lead-acid batteries","configuration":"[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p²","category":"Post-transition metal"},"Bi":{"name":"Bismuth","symbol":"Bi","number":83,"mass":"208.98","uses":"Used in medicines and special alloys","configuration":"[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p³","category":"Post-transition metal"},"Po":{"name":"Polonium","symbol":"Po","number":84,"mass":"209","uses":"Used in scientific research","configuration":"[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁴","category":"Post-transition metal"},"At":{"name":"Astatine","symbol":"At","number":85,"mass":"210","uses":"Studied in scientific research","configuration":"[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁵","category":"Halogen"},"Rn":{"name":"Radon","symbol":"Rn","number":86,"mass":"222","uses":"Used in scientific research","configuration":"[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁶","category":"Noble gas"},"Fr":{"name":"Francium","symbol":"Fr","number":87,"mass":"223","uses":"Used only in scientific research","configuration":"[Rn] 7s¹","category":"Alkali metal"},"Ra":{"name":"Radium","symbol":"Ra","number":88,"mass":"226","uses":"Historically used in research","configuration":"[Rn] 7s²","category":"Alkaline earth metal"},"Ac":{"name":"Actinium","symbol":"Ac","number":89,"mass":"227","uses":"Studied mainly for scientific research.","configuration":"[Rn] 6d¹ 7s²","category":"Actinide"},"Th":{"name":"Thorium","symbol":"Th","number":90,"mass":"232.04","uses":"Studied mainly for scientific research.","configuration":"[Rn] 6d² 7s²","category":"Actinide"},"Pa":{"name":"Protactinium","symbol":"Pa","number":91,"mass":"231.04","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f² 6d¹ 7s²","category":"Actinide"},"U":{"name":"Uranium","symbol":"U","number":92,"mass":"238.03","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f³ 6d¹ 7s²","category":"Actinide"},"Np":{"name":"Neptunium","symbol":"Np","number":93,"mass":"237","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f⁴ 6d¹ 7s²","category":"Actinide"},"Pu":{"name":"Plutonium","symbol":"Pu","number":94,"mass":"244","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f⁶ 7s²","category":"Actinide"},"Am":{"name":"Americium","symbol":"Am","number":95,"mass":"243","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f⁷ 7s²","category":"Actinide"},"Cm":{"name":"Curium","symbol":"Cm","number":96,"mass":"247","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f⁷ 6d¹ 7s²","category":"Actinide"},"Bk":{"name":"Berkelium","symbol":"Bk","number":97,"mass":"247","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f⁹ 7s²","category":"Actinide"},"Cf":{"name":"Californium","symbol":"Cf","number":98,"mass":"251","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁰ 7s²","category":"Actinide"},"Es":{"name":"Einsteinium","symbol":"Es","number":99,"mass":"252","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹¹ 7s²","category":"Actinide"},"Fm":{"name":"Fermium","symbol":"Fm","number":100,"mass":"257","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹² 7s²","category":"Actinide"},"Md":{"name":"Mendelevium","symbol":"Md","number":101,"mass":"258","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹³ 7s²","category":"Actinide"},"No":{"name":"Nobelium","symbol":"No","number":102,"mass":"259","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 7s²","category":"Actinide"},"Lr":{"name":"Lawrencium","symbol":"Lr","number":103,"mass":"266","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 7s² 7p¹","category":"Actinide"},"Rf":{"name":"Rutherfordium","symbol":"Rf","number":104,"mass":"267","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d² 7s²","category":"Unknown properties"},"Db":{"name":"Dubnium","symbol":"Db","number":105,"mass":"268","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d³ 7s²","category":"Unknown properties"},"Sg":{"name":"Seaborgium","symbol":"Sg","number":106,"mass":"269","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d⁴ 7s²","category":"Unknown properties"},"Bh":{"name":"Bohrium","symbol":"Bh","number":107,"mass":"270","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d⁵ 7s²","category":"Unknown properties"},"Hs":{"name":"Hassium","symbol":"Hs","number":108,"mass":"277","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d⁶ 7s²","category":"Unknown properties"},"Mt":{"name":"Meitnerium","symbol":"Mt","number":109,"mass":"278","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d⁷ 7s²","category":"Unknown properties"},"Ds":{"name":"Darmstadtium","symbol":"Ds","number":110,"mass":"281","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d⁸ 7s²","category":"Unknown properties"},"Rg":{"name":"Roentgenium","symbol":"Rg","number":111,"mass":"282","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d⁹ 7s²","category":"Unknown properties"},"Cn":{"name":"Copernicium","symbol":"Cn","number":112,"mass":"285","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d¹⁰ 7s²","category":"Unknown properties"},"Nh":{"name":"Nihonium","symbol":"Nh","number":113,"mass":"286","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p¹","category":"Unknown properties"},"Fl":{"name":"Flerovium","symbol":"Fl","number":114,"mass":"289","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p²","category":"Unknown properties"},"Mc":{"name":"Moscovium","symbol":"Mc","number":115,"mass":"290","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p³","category":"Unknown properties"},"Lv":{"name":"Livermorium","symbol":"Lv","number":116,"mass":"293","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁴","category":"Unknown properties"},"Ts":{"name":"Tennessine","symbol":"Ts","number":117,"mass":"294","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁵","category":"Unknown properties"},"Og":{"name":"Oganesson","symbol":"Og","number":118,"mass":"294","uses":"Studied mainly for scientific research.","configuration":"[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁶","category":"Unknown properties"}};
+const layout = [["H", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "He"], ["Li", "Be", "", "", "", "", "", "", "", "", "", "", "B", "C", "N", "O", "F", "Ne"], ["Na", "Mg", "", "", "", "", "", "", "", "", "", "", "Al", "Si", "P", "S", "Cl", "Ar"], ["K", "Ca", "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br", "Kr"], ["Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd", "In", "Sn", "Sb", "Te", "I", "Xe"], ["Cs", "Ba", "La", "Hf", "Ta", "W", "Re", "Os", "Ir", "Pt", "Au", "Hg", "Tl", "Pb", "Bi", "Po", "At", "Rn"], ["Fr", "Ra", "Ac", "Rf", "Db", "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn", "Nh", "Fl", "Mc", "Lv", "Ts", "Og"], ["", "", "", "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd", "Tb", "Dy", "Ho", "Er", "Tm", "Yb", "Lu", ""], ["", "", "", "Th", "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr", ""]];
+const categoryColors = {
+  "Alkali metal":"#ff9999",
+  "Alkaline earth metal":"#ffcc99",
+  "Transition metal":"#ffff99",
+  "Metalloid":"#99e699",
+  "Non-metal":"#99ddff",
+  "Noble gas":"#d9b3ff",
+  "Halogen":"#80deea",
+  "Post-transition metal":"#f8bbd0",
+  "Lanthanide":"#b3e5fc",
+  "Actinide":"#d1c4e9",
+  "Radioactive element":"#d1c4e9",
+  "Unknown properties":"#d9d9d9"
+};
+const table = document.getElementById('periodicTable');
+const info = document.getElementById('elementInfo');
+const searchInput = document.getElementById('elementSearch');
+const searchMessage = document.getElementById('searchMessage');
+const legend = document.getElementById('legend');
+const categoryFilter = document.getElementById('categoryFilter');
+const positions = new Map();
+layout.forEach((row,r) => row.forEach((symbol,c) => { if(symbol) positions.set(symbol,[r+1,c+1]); }));
+const categoryOrder = ["Alkali metal","Alkaline earth metal","Transition metal","Metalloid","Non-metal","Noble gas","Halogen","Post-transition metal","Lanthanide","Actinide"];
+[...new Set(Object.values(elements).map(e => e.category).filter(Boolean))].sort().forEach(category => {
+  const option = document.createElement('option');
+  option.value = category;
+  option.textContent = category;
+  categoryFilter.append(option);
+});
+categoryOrder.forEach(category => {
+  const item=document.createElement('div'); item.className='legend-item';
+  const swatch=document.createElement('span'); swatch.className='swatch'; swatch.style.backgroundColor=categoryColors[category];
+  const label=document.createElement('span'); label.textContent=category === 'Non-metal' ? 'Other non-metals' : category + (category==='Alkali metal'||category==='Transition metal'||category==='Lanthanide'||category==='Actinide'||category==='Halogen'?'s':'s');
+  item.append(swatch,label); legend.append(item);
+});
+function showElement(element, source='table') {
+  document.querySelectorAll('.element.selected').forEach(tile=>tile.classList.remove('selected'));
+  const tile=document.querySelector('.element[data-symbol="'+element.symbol+'"]');
+  if(tile) tile.classList.add('selected');
+  info.style.display='block';
+  info.innerHTML='';
+  const heading=document.createElement('h3'); heading.textContent=element.name+' ('+element.symbol+')';
+  const symbol=document.createElement('div'); symbol.className='symbol-large'; symbol.textContent=element.symbol;
+  info.append(heading,symbol);
+  const position = positions.get(element.symbol);
+  let group = 'Not available';
+  let period = 'Not available';
+  if (position) {
+    const [tableRow, tableColumn] = position;
+    if (tableRow === 8) { group = 'f-block (lanthanide series)'; period = 6; }
+    else if (tableRow === 9) { group = 'f-block (actinide series)'; period = 7; }
+    else { group = tableColumn; period = tableRow; }
+  }
+  const fields = [
+    ['Symbol',element.symbol],
+    ['Atomic Number',element.number],
+    ['Atomic Mass (u)',element.mass || 'Not available'],
+    ['Group Number',group],
+    ['Period Number',period],
+    ['Electronic Configuration',element.configuration || 'Not available'],
+    ['Category',element.category || 'Not available'],
+    ['Uses',element.uses || 'Information not available']
+  ];
+  fields.forEach(([label,value])=>{const p=document.createElement('p');const b=document.createElement('strong');b.textContent=label+': ';p.append(b,document.createTextNode(String(value)));info.append(p);});
+  info.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function makeTile(symbol) {
+  const e=elements[symbol]; if(!e) return;
+  const tile=document.createElement('button'); tile.type='button'; tile.className='element'; tile.dataset.symbol=symbol;
+  tile.style.backgroundColor=categoryColors[e.category] || '#eeeeee';
+  const pos=positions.get(symbol); if(pos){tile.style.gridRow=pos[0];tile.style.gridColumn=pos[1];}
+  const number=document.createElement('span'); number.className='number'; number.textContent=e.number;
+  const sym=document.createElement('strong'); sym.textContent=e.symbol;
+  const name=document.createElement('span'); name.className='name'; name.textContent=e.name;
+  const mass=document.createElement('span'); mass.className='mass'; mass.textContent=e.mass;
+  tile.append(number,sym,name,mass); tile.addEventListener('click',()=>showElement(e,'table'));
+  table.append(tile);
+}
+layout.forEach(row=>row.forEach(symbol=>{if(symbol) makeTile(symbol);}));
+// Every element is represented exactly once in the main table or detached f-block rows.
+const placed=new Set([...positions.keys()]);
+Object.keys(elements).sort((a,b)=>elements[a].number-elements[b].number).forEach(symbol=>{if(!placed.has(symbol)) makeTile(symbol);});
+function searchElement(){
+  const query=searchInput.value.trim().toLowerCase();
+  searchMessage.textContent='';
+  if(!query){searchMessage.textContent='Please enter an element name, symbol or atomic number.';return;}
+  const found=Object.values(elements).find(e=>e.name.toLowerCase()===query || e.symbol.toLowerCase()===query || String(e.number)===query);
+  if(found){showElement(found,'search');searchMessage.textContent='';}
+  else {searchMessage.textContent='Element not found. Please check the spelling, symbol or atomic number.';info.style.display='none';}
+}
+document.getElementById('searchButton').addEventListener('click',searchElement);
+searchInput.addEventListener('keydown',event=>{if(event.key==='Enter')searchElement();});
+categoryFilter.addEventListener('change', () => {
+  const selectedCategory = categoryFilter.value;
+  document.querySelectorAll('.element').forEach(tile => {
+    const element = elements[tile.dataset.symbol];
+    tile.classList.toggle('dimmed', Boolean(selectedCategory) && element.category !== selectedCategory);
+  });
+  searchMessage.textContent = selectedCategory ? 'Highlighting: ' + selectedCategory : 'Showing all element categories.';
+});
+document.getElementById('clearButton').addEventListener('click',()=>{
+  searchInput.value=''; categoryFilter.value=''; searchMessage.textContent=''; info.style.display='none';
+  document.querySelectorAll('.element.selected').forEach(tile=>tile.classList.remove('selected'));
+  document.querySelectorAll('.element.dimmed').forEach(tile=>tile.classList.remove('dimmed'));
+});
+
+const quizQuestionBank = [
+  {id:'q01',q:'What is the chemical symbol for Oxygen?',o:['Ox','O','Og','On'],a:1,why:'Oxygen has the chemical symbol O.'},
+  {id:'q02',q:'What is the atomic number of Hydrogen?',o:['1','2','6','8'],a:0,why:'Hydrogen has atomic number 1.'},
+  {id:'q03',q:'Which metal is commonly used in electrical wires?',o:['Sulfur','Helium','Copper','Neon'],a:2,why:'Copper conducts electricity well and is widely used in wires.'},
+  {id:'q04',q:'Which of these is a noble gas?',o:['Sodium','Neon','Chlorine','Calcium'],a:1,why:'Neon belongs to Group 18, the noble gases.'},
+  {id:'q05',q:'What is the chemical symbol for Sodium?',o:['So','S','Na','N'],a:2,why:'The chemical symbol for Sodium is Na.'},
+  {id:'q06',q:'Which subatomic particle has a negative electric charge?',o:['Proton','Neutron','Electron','Nucleus'],a:2,why:'Electrons carry a negative electric charge.'},
+  {id:'q07',q:'Which element is needed for human respiration?',o:['Oxygen','Gold','Argon','Copper'],a:0,why:'Oxygen is used by cells during aerobic respiration.'},
+  {id:'q08',q:'What is the chemical symbol for Gold?',o:['Go','Gd','Au','Ag'],a:2,why:'Gold has the chemical symbol Au.'},
+  {id:'q09',q:'Which element is a key semiconductor material in many computer chips?',o:['Silicon','Helium','Calcium','Bromine'],a:0,why:'Silicon is widely used to make semiconductor devices.'},
+  {id:'q10',q:'How many elements are included in the modern periodic table?',o:['92','100','108','118'],a:3,why:'The modern periodic table contains 118 recognized elements.'},
+  {id:'q11',q:'What is the chemical formula of water?',o:['CO₂','H₂O','O₂','NaCl'],a:1,why:'A water molecule contains two hydrogen atoms and one oxygen atom.'},
+  {id:'q12',q:'Which gas makes up most of Earth’s atmosphere?',o:['Oxygen','Carbon dioxide','Nitrogen','Hydrogen'],a:2,why:'Nitrogen makes up about 78% of Earth’s atmosphere.'},
+  {id:'q13',q:'What is the pH of a neutral solution at room temperature?',o:['1','7','10','14'],a:1,why:'A neutral solution has a pH of 7 at about 25°C.'},
+  {id:'q14',q:'Which particle is found in the nucleus and has no electric charge?',o:['Electron','Proton','Neutron','Ion'],a:2,why:'Neutrons are neutral particles found in the atomic nucleus.'},
+  {id:'q15',q:'Which element has the symbol Fe?',o:['Fluorine','Iron','Francium','Fermium'],a:1,why:'Fe is the symbol for iron, from its Latin name ferrum.'},
+  {id:'q16',q:'What is the smallest unit of an element that retains its chemical identity?',o:['Atom','Cell','Mixture','Compound'],a:0,why:'An atom is the smallest unit of an element that retains its chemical properties.'},
+  {id:'q17',q:'Which of these is a halogen?',o:['Argon','Chlorine','Magnesium','Helium'],a:1,why:'Chlorine belongs to Group 17, the halogens.'},
+  {id:'q18',q:'What is the chemical symbol for Potassium?',o:['P','Pt','K','Po'],a:2,why:'Potassium has the symbol K, from the Latin word kalium.'},
+  {id:'q19',q:'Which type of bond forms when atoms share electron pairs?',o:['Ionic bond','Covalent bond','Metallic bond','Hydrogen bond'],a:1,why:'A covalent bond forms when atoms share electron pairs.'},
+  {id:'q20',q:'Which element is a liquid metal at ordinary room temperature?',o:['Mercury','Iron','Aluminium','Copper'],a:0,why:'Mercury is a metal that is liquid at ordinary room temperature.'},
+  {id:'q21',q:'What is the chemical symbol for Carbon?',o:['Ca','Co','C','Cr'],a:2,why:'Carbon has the chemical symbol C.'},
+  {id:'q22',q:'Which substance is common table salt?',o:['Sodium chloride','Calcium carbonate','Hydrogen peroxide','Sodium bicarbonate'],a:0,why:'Common table salt is sodium chloride, NaCl.'},
+  {id:'q23',q:'Which state of matter has a fixed volume but no fixed shape?',o:['Solid','Liquid','Gas','Plasma'],a:1,why:'A liquid has a fixed volume and takes the shape of its container.'},
+  {id:'q24',q:'Which element has the chemical symbol He?',o:['Hafnium','Helium','Hydrogen','Holmium'],a:1,why:'He is the chemical symbol for helium.'},
+  {id:'q25',q:'What is the process of a liquid changing into a gas at its surface called?',o:['Freezing','Condensation','Evaporation','Melting'],a:2,why:'Evaporation is the change from liquid to gas at the surface.'},
+  {id:'q26',q:'Which of these is a non-metal that is essential for strong bones and teeth as part of compounds?',o:['Calcium','Phosphorus','Iron','Copper'],a:1,why:'Phosphorus is part of calcium phosphate compounds in bones and teeth.'},
+  {id:'q27',q:'Which element has the symbol Ag?',o:['Gold','Silver','Argon','Aluminium'],a:1,why:'Ag is the chemical symbol for silver.'},
+  {id:'q28',q:'What charge does a proton have?',o:['Positive','Negative','No charge','It changes charge'],a:0,why:'A proton has a positive electric charge.'},
+  {id:'q29',q:'Which gas is released by plants during photosynthesis?',o:['Nitrogen','Oxygen','Hydrogen','Helium'],a:1,why:'Oxygen is released during photosynthesis.'},
+  {id:'q30',q:'Which element is the main component of diamond?',o:['Silicon','Carbon','Sulfur','Aluminium'],a:1,why:'Diamond is a crystalline form of carbon.'},
+  {id:'q31',q:'What is the chemical symbol for Calcium?',o:['Cl','C','Ca','Cu'],a:2,why:'Calcium has the chemical symbol Ca.'},
+  {id:'q32',q:'Which method can separate an insoluble solid from a liquid?',o:['Filtration','Distillation','Chromatography','Sublimation'],a:0,why:'Filtration traps an insoluble solid while the liquid passes through.'},
+  {id:'q33',q:'Which of these is a mixture?',o:['Pure gold','Distilled water','Air','Pure oxygen'],a:2,why:'Air is a mixture of gases, mainly nitrogen and oxygen.'},
+  {id:'q34',q:'What is the chemical symbol for Magnesium?',o:['Mn','Mg','Ma','M'],a:1,why:'Magnesium has the chemical symbol Mg.'},
+  {id:'q35',q:'Which number tells the number of protons in an atom?',o:['Mass number','Atomic number','Group number','Period number'],a:1,why:'The atomic number equals the number of protons in an atom.'},
+  {id:'q36',q:'What is the change from a solid directly into a gas called?',o:['Condensation','Sublimation','Freezing','Melting'],a:1,why:'Sublimation is the direct change from solid to gas.'},
+  {id:'q37',q:'Which element is added to many swimming pools to help disinfect the water?',o:['Chlorine','Neon','Gold','Argon'],a:0,why:'Chlorine-based compounds are commonly used to disinfect swimming-pool water.'},
+  {id:'q38',q:'Which of these has the highest electrical conductivity among the listed metals?',o:['Silver','Iron','Lead','Tin'],a:0,why:'Silver has the highest electrical conductivity of all metals.'},
+  {id:'q39',q:'What is the chemical formula of carbon dioxide?',o:['CO','CO₂','C₂O','CaO'],a:1,why:'Each carbon dioxide molecule contains one carbon atom and two oxygen atoms.'},
+  {id:'q40',q:'Which group of the periodic table contains the alkali metals?',o:['Group 1','Group 2','Group 17','Group 18'],a:0,why:'The alkali metals are in Group 1 of the periodic table.'}
+];
+const QUIZ_ROUND_SIZE = 10;
+let chemistryQuiz=[];
+let quizIndex=0, quizScore=0, quizAnswered=false;
+const quizProgress=document.getElementById('quizProgress');
+const quizQuestion=document.getElementById('quizQuestion');
+const quizOptions=document.getElementById('quizOptions');
+const quizFeedback=document.getElementById('quizFeedback');
+const quizNext=document.getElementById('quizNext');
+function chooseFreshQuiz(){
+  let seen=[];
+  try{seen=JSON.parse(localStorage.getItem('chemExploreSeenQuizIds')||'[]');if(!Array.isArray(seen))seen=[];}catch(e){seen=[];}
+  let unseen=quizQuestionBank.filter(item=>!seen.includes(item.id));
+  if(unseen.length<QUIZ_ROUND_SIZE){seen=[];unseen=quizQuestionBank.slice();}
+  for(let i=unseen.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[unseen[i],unseen[j]]=[unseen[j],unseen[i]];}
+  chemistryQuiz=unseen.slice(0,QUIZ_ROUND_SIZE);
+  seen=seen.concat(chemistryQuiz.map(item=>item.id));
+  try{localStorage.setItem('chemExploreSeenQuizIds',JSON.stringify(seen));}catch(e){}
+}
+function startNewQuiz(){chooseFreshQuiz();quizIndex=0;quizScore=0;quizAnswered=false;quizNext.onclick=null;renderQuizQuestion();}
+function renderQuizQuestion(){
+  const item=chemistryQuiz[quizIndex]; quizAnswered=false;
+  quizProgress.textContent='Question '+(quizIndex+1)+' of '+chemistryQuiz.length;
+  quizQuestion.textContent=item.q; quizOptions.innerHTML=''; quizFeedback.textContent='';
+  item.o.forEach((label,index)=>{
+    const button=document.createElement('button'); button.type='button'; button.className='quiz-option'; button.textContent=String.fromCharCode(65+index)+'. '+label;
+    button.addEventListener('click',()=>answerQuiz(index)); quizOptions.append(button);
+  });
+  quizNext.disabled=true; quizNext.textContent=quizIndex===chemistryQuiz.length-1?'See My Score':'Next Question';
+}
+function answerQuiz(choice){
+  if(quizAnswered)return; quizAnswered=true;
+  const item=chemistryQuiz[quizIndex]; const buttons=[...quizOptions.querySelectorAll('button')];
+  buttons.forEach((button,index)=>{button.disabled=true;if(index===item.a)button.classList.add('correct');else if(index===choice)button.classList.add('wrong');});
+  if(choice===item.a){quizScore++;quizFeedback.textContent='Correct! '+item.why;}
+  else{quizFeedback.textContent='Not quite. '+item.why;}
+  quizNext.disabled=false;
+}
+quizNext.addEventListener('click',()=>{
+  if(quizNext.textContent==='Try Again'){startNewQuiz();return;}
+  if(!quizAnswered)return;
+  if(quizIndex<chemistryQuiz.length-1){quizIndex++;renderQuizQuestion();}
+  else{
+    quizProgress.textContent='Quiz completed';
+    quizQuestion.textContent='Your score: '+quizScore+' out of '+chemistryQuiz.length;
+    quizOptions.innerHTML='';
+    const message=document.createElement('p');
+    message.textContent=quizScore===10?'Excellent work! You got every question right.':quizScore>=7?'Well done! Keep exploring chemistry.':'Good effort! Explore the elements and try again.';
+    quizOptions.append(message);
+    quizFeedback.textContent=''; quizNext.disabled=false; quizNext.textContent='Try Again';
+  }
+});
+startNewQuiz();
+
+</script>
+</body>
+</html>
